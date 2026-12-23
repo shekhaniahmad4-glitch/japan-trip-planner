@@ -20,7 +20,7 @@ const CUSTOM_TOOLTIP = ({ active, payload }) => {
   return null
 }
 
-export default function CostBreakdown({ costs, totalDays }) {
+export default function CostBreakdown({ costs, totalDays, totalNights }) {
   if (!costs) return null
 
   const {
@@ -71,7 +71,8 @@ export default function CostBreakdown({ costs, totalDays }) {
         <div>
           <p className="text-white/60 text-sm font-medium mb-1 flex items-center gap-2">
             <Banknote size={14} />
-            Estimated Total ({totalDays} days)
+            Estimated Total ({totalDays} {totalDays === 1 ? 'day' : 'days'}
+            {totalNights !== undefined ? `, ${totalNights} ${totalNights === 1 ? 'night' : 'nights'}` : ''})
           </p>
           <p className="text-4xl font-bold font-serif">{formatJPY(grandTotalJPY)}</p>
           <p className="text-white/60 text-lg mt-1">≈ {formatPHP(grandTotalPHP)} Philippine Peso</p>

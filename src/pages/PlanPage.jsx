@@ -7,6 +7,11 @@ import { generateItinerary } from '../lib/itinerary-engine'
 import WizardProgress from '../components/WizardProgress'
 
 // ── Step 1: Duration ──────────────────────────────────
+const MIN_CUSTOM_DAYS = 1
+const MAX_CUSTOM_DAYS = 60
+const MIN_CUSTOM_NIGHTS = 0
+const MAX_CUSTOM_NIGHTS = 60
+
 const DURATIONS = [
   { id: '1day',   label: '1 Day',   sublabel: 'Express / Layover', emoji: '⚡', desc: 'Fast-paced highlights tour of must-see landmarks' },
   { id: '2days',  label: '2 Days',  sublabel: 'Weekend getaway', emoji: '🚅', desc: '48-hour action-packed city adventure' },
@@ -116,11 +121,77 @@ export default function PlanPage() {
     setStep(nextStep)
   }
 
+  const isCustomDuration = tripData.duration === 'custom'
+  const parsedCustomDays = Number(tripData.customDays)
+  const parsedCustomNights = Number(tripData.customNights)
+  const isCustomDaysValid =
+    tripData.customDays !== '' &&
+    tripData.customDays !== null &&
+    tripData.customDays !== undefined &&
+    Number.isInteger(parsedCustomDays) &&
+    parsedCustomDays >= MIN_CUSTOM_DAYS &&
+    parsedCustomDays <= MAX_CUSTOM_DAYS
+  const isCustomNightsValid =
+    tripData.customNights !== '' &&
+    tripData.customNights !== null &&
+    tripData.customNights !== undefined &&
+    Number.isInteger(parsedCustomNights) &&
+    parsedCustomNights >= MIN_CUSTOM_NIGHTS &&
+    parsedCustomNights <= MAX_CUSTOM_NIGHTS
+
+  const selectCustomDuration = () => {
+    const nextDays = isCustomDaysValid ? parsedCustomDays : 5
+    const nextNights = isCustomNightsValid ? parsedCustomNights : Math.max(0, nextDays - 1)
+    updateTrip({ duration: 'custom', customDays: nextDays, customNights: nextNights })
+  }
+
+  const handleCustomDaysChange = (raw) => {
+    if (raw === '') {
+      updateTrip({ duration: 'custom', customDays: '' })
+      return
+    }
+    const nextDays = Math.trunc(Number(raw))
+    if (Number.isNaN(nextDays)) return
+    const prevDays = isCustomDaysValid ? parsedCustomDays : null
+    const prevNights = isCustomNightsValid ? parsedCustomNights : null
+    // Keep nights synced to (days - 1) only if the user hasn't customized it away
+    const shouldSyncNights = prevDays !== null && prevNights === Math.max(0, prevDays - 1)
+    const updates = { duration: 'custom', customDays: nextDays }
+    if (shouldSyncNights && nextDays >= MIN_CUSTOM_DAYS && nextDays <= MAX_CUSTOM_DAYS) {
+      updates.customNights = Math.max(MIN_CUSTOM_NIGHTS, nextDays - 1)
+    }
+    updateTrip(updates)
+  }
+
+  const handleCustomNightsChange = (raw) => {
+    if (raw === '') {
+      updateTrip({ duration: 'custom', customNights: '' })
+      return
+    }
+    const nextNights = Math.trunc(Number(raw))
+    if (Number.isNaN(nextNights)) return
+    updateTrip({ duration: 'custom', customNights: nextNights })
+  }
+
+  const stepCustomDays = (delta) => {
+    const current = isCustomDaysValid ? parsedCustomDays : 5
+    const next = Math.min(MAX_CUSTOM_DAYS, Math.max(MIN_CUSTOM_DAYS, current + delta))
+    handleCustomDaysChange(String(next))
+  }
+
+  const stepCustomNights = (delta) => {
+    const current = isCustomNightsValid ? parsedCustomNights : Math.max(0, (isCustomDaysValid ? parsedCustomDays : 5) - 1)
+    const next = Math.min(MAX_CUSTOM_NIGHTS, Math.max(MIN_CUSTOM_NIGHTS, current + delta))
+    handleCustomNightsChange(String(next))
+  }
+
   const handleGenerate = () => {
     setLoading(true)
     setTimeout(() => {
       const result = generateItinerary({
         ...tripData,
+        customDays: isCustomDuration && isCustomDaysValid ? parsedCustomDays : undefined,
+        customNights: isCustomDuration && isCustomNightsValid ? parsedCustomNights : undefined,
         destinations: selectedDests,
         destination: selectedDests[0] || 'all',
       })
@@ -129,7 +200,9 @@ export default function PlanPage() {
     }, 1000)
   }
 
-  const canProceed1 = !!tripData.duration
+  const canProceed1 = isCustomDuration
+    ? isCustomDaysValid && isCustomNightsValid
+    : !!tripData.duration
   const canProceed2 = selectedDests.length > 0
   const canProceed3 = tripData.interests.length > 0
   const canProceed4 = !!tripData.travelStyle && !!tripData.groupType
@@ -187,6 +260,167 @@ export default function PlanPage() {
                       <div className="text-gray-500 text-xs leading-relaxed">{desc}</div>
                     </button>
                   ))}
+
+                  {/* Custom Days & Nights Option */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={selectCustomDuration}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        selectCustomDuration()
+                      }
+                    }}
+                    className={`sm:col-span-2 lg:col-span-3 text-left p-4 rounded-2xl border-2 transition-all duration-200 cursor-pointer ${
+                      isCustomDuration
+                        ? 'border-pink-500 bg-pink-50 shadow-lg shadow-pink-100 ring-2 ring-pink-400'
+                        : 'border-dashed border-gray-300 bg-white hover:border-pink-300 hover:bg-pink-50/30'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="text-3xl flex-shrink-0">📅</div>
+                        <div>
+                          <div className="font-bold text-indigo-900 text-base flex items-center gap-2">
+                            Custom Duration
+                            {isCustomDuration && isCustomDaysValid && isCustomNightsValid && (
+                              <span className="text-xs font-semibold bg-pink-500 text-white px-2.5 py-0.5 rounded-full">
+                                {parsedCustomDays} {parsedCustomDays === 1 ? 'Day' : 'Days'}, {parsedCustomNights} {parsedCustomNights === 1 ? 'Night' : 'Nights'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-pink-600 text-xs font-semibold mb-0.5">Exact days & nights</div>
+                          <div className="text-gray-500 text-xs leading-relaxed">
+                            Enter your exact stay length and we&apos;ll automatically pace cities, activities, and hotel nights
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <AnimatePresence initial={false}>
+                      {isCustomDuration && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.2 }}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-4 pt-4 border-t border-pink-200/70 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {/* Days Input */}
+                            <div>
+                              <label htmlFor="custom-days-input" className="block text-xs font-bold text-indigo-900 mb-1.5">
+                                Days ({MIN_CUSTOM_DAYS}–{MAX_CUSTOM_DAYS})
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => stepCustomDays(-1)}
+                                  aria-label="Decrease days"
+                                  className="w-10 h-10 rounded-xl bg-white border border-pink-200 text-indigo-900 font-bold text-lg hover:bg-pink-100 transition-colors flex-shrink-0"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  id="custom-days-input"
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={MIN_CUSTOM_DAYS}
+                                  max={MAX_CUSTOM_DAYS}
+                                  step={1}
+                                  value={tripData.customDays ?? ''}
+                                  onChange={(e) => handleCustomDaysChange(e.target.value)}
+                                  className={`w-full h-10 px-3 text-center font-bold text-indigo-950 bg-white rounded-xl border-2 focus:outline-none ${
+                                    isCustomDaysValid
+                                      ? 'border-pink-200 focus:border-pink-500'
+                                      : 'border-red-400 focus:border-red-500'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => stepCustomDays(1)}
+                                  aria-label="Increase days"
+                                  className="w-10 h-10 rounded-xl bg-white border border-pink-200 text-indigo-900 font-bold text-lg hover:bg-pink-100 transition-colors flex-shrink-0"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              {!isCustomDaysValid && (
+                                <p className="text-[11px] text-red-600 mt-1">
+                                  Enter a whole number between {MIN_CUSTOM_DAYS} and {MAX_CUSTOM_DAYS}.
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Nights Input */}
+                            <div>
+                              <label htmlFor="custom-nights-input" className="block text-xs font-bold text-indigo-900 mb-1.5">
+                                Nights ({MIN_CUSTOM_NIGHTS}–{MAX_CUSTOM_NIGHTS})
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => stepCustomNights(-1)}
+                                  aria-label="Decrease nights"
+                                  className="w-10 h-10 rounded-xl bg-white border border-pink-200 text-indigo-900 font-bold text-lg hover:bg-pink-100 transition-colors flex-shrink-0"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  id="custom-nights-input"
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={MIN_CUSTOM_NIGHTS}
+                                  max={MAX_CUSTOM_NIGHTS}
+                                  step={1}
+                                  value={tripData.customNights ?? ''}
+                                  onChange={(e) => handleCustomNightsChange(e.target.value)}
+                                  className={`w-full h-10 px-3 text-center font-bold text-indigo-950 bg-white rounded-xl border-2 focus:outline-none ${
+                                    isCustomNightsValid
+                                      ? 'border-pink-200 focus:border-pink-500'
+                                      : 'border-red-400 focus:border-red-500'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => stepCustomNights(1)}
+                                  aria-label="Increase nights"
+                                  className="w-10 h-10 rounded-xl bg-white border border-pink-200 text-indigo-900 font-bold text-lg hover:bg-pink-100 transition-colors flex-shrink-0"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              {!isCustomNightsValid && (
+                                <p className="text-[11px] text-red-600 mt-1">
+                                  Enter a whole number between {MIN_CUSTOM_NIGHTS} and {MAX_CUSTOM_NIGHTS}.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600">
+                            <span>
+                              {isCustomDaysValid && isCustomNightsValid
+                                ? `Hotel costs will be calculated for ${parsedCustomNights} ${parsedCustomNights === 1 ? 'night' : 'nights'}, with activities planned for ${parsedCustomDays} ${parsedCustomDays === 1 ? 'day' : 'days'}.`
+                                : 'Set valid days and nights to continue.'}
+                            </span>
+                            {isCustomDaysValid && isCustomNightsValid && parsedCustomNights !== Math.max(0, parsedCustomDays - 1) && (
+                              <button
+                                type="button"
+                                onClick={() => updateTrip({ customNights: Math.max(0, parsedCustomDays - 1) })}
+                                className="text-pink-600 hover:text-pink-700 font-semibold underline"
+                              >
+                                Set to {Math.max(0, parsedCustomDays - 1)} {Math.max(0, parsedCustomDays - 1) === 1 ? 'night' : 'nights'}
+                              </button>
+                            )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 </div>
               </motion.div>
             )}

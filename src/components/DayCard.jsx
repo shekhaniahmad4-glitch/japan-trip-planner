@@ -235,18 +235,27 @@ export default function DayCard({ day, index, selectedSpot, onSelectSpot }) {
               </div>
 
               {/* Accommodation */}
-              <div className="flex items-center gap-3 bg-indigo-50 rounded-xl px-4 py-3">
-                <Bed size={16} className="text-indigo-500" />
-                <div>
-                  <p className="text-xs text-indigo-400 font-medium">Staying at</p>
-                  <p className="text-sm font-semibold text-indigo-800">{day.accommodation.name}</p>
+              {day.accommodation ? (
+                <div className="flex items-center gap-3 bg-indigo-50 rounded-xl px-4 py-3">
+                  <Bed size={16} className="text-indigo-500" />
+                  <div>
+                    <p className="text-xs text-indigo-400 font-medium">Staying at</p>
+                    <p className="text-sm font-semibold text-indigo-800">{day.accommodation.name}</p>
+                  </div>
+                  <div className="ml-auto text-right">
+                    <p className="text-xs text-indigo-400">
+                      {day.accommodation.nights > 1 ? `${day.accommodation.nights} nights` : 'Per night'}
+                    </p>
+                    <p className="text-sm font-bold text-indigo-700">¥{day.accommodation.costJPY.toLocaleString()}</p>
+                    <p className="text-[10px] text-indigo-400">₱{Math.round(day.accommodation.costJPY * 0.37).toLocaleString()}</p>
+                  </div>
                 </div>
-                <div className="ml-auto text-right">
-                  <p className="text-xs text-indigo-400">Per night</p>
-                  <p className="text-sm font-bold text-indigo-700">¥{day.accommodation.costJPY.toLocaleString()}</p>
-                  <p className="text-[10px] text-indigo-400">₱{Math.round(day.accommodation.costJPY * 0.37).toLocaleString()}</p>
+              ) : (
+                <div className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3 text-gray-500">
+                  <Bed size={16} className="text-gray-400" />
+                  <p className="text-xs font-medium">No overnight stay scheduled for this day (day trip / departure day)</p>
                 </div>
-              </div>
+              )}
 
               {/* Day cost summary */}
               <div className="grid grid-cols-3 gap-2 pt-1">

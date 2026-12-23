@@ -10,7 +10,7 @@ export default function BoardingPassModal({ itinerary, tripData }) {
 
   if (!itinerary) return null
 
-  const { cities, totalDays } = itinerary
+  const { cities, totalDays, totalNights, isCustomDuration } = itinerary
   const dateStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
   const ticketId = 'JR-JP' + Math.floor(100000 + Math.random() * 900000)
 
@@ -96,7 +96,11 @@ export default function BoardingPassModal({ itinerary, tripData }) {
                   </div>
                   <div>
                     <p className="text-[10px] text-white/50 uppercase font-semibold">Validity Duration</p>
-                    <p className="font-bold text-sm text-amber-300">{totalDays} Days Express</p>
+                    <p className="font-bold text-sm text-amber-300">
+                      {isCustomDuration
+                        ? `${totalDays}D / ${totalNights}N Express`
+                        : `${totalDays} ${totalDays === 1 ? 'Day' : 'Days'} Express`}
+                    </p>
                   </div>
                   <div>
                     <p className="text-[10px] text-white/50 uppercase font-semibold">Issue Date</p>

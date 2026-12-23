@@ -276,12 +276,67 @@ function resolveCityIds(destList) {
 }
 
 // ─────────────────────────────────────────────
+// Helper: proportionally allocate totalDays across a route
+// Guarantees every city in route gets >= 1 day and sum === totalDays
+// ─────────────────────────────────────────────
+function allocateWeightedDays(route, weights, totalDays) {
+  const activeRoute = route.slice(0, Math.max(1, Math.min(route.length, totalDays)))
+  const rawWeights = activeRoute.map(c => weights[c] || 1)
+  const weightSum = rawWeights.reduce((sum, w) => sum + w, 0)
+
+  const daysMap = {}
+  if (totalDays <= activeRoute.length) {
+    activeRoute.forEach(c => { daysMap[c] = 1 })
+    return { route: activeRoute, daysMap }
+  }
+
+  // Reserve 1 day per city, distribute remaining days by largest remainder
+  const remaining = totalDays - activeRoute.length
+  const exactExtras = rawWeights.map(w => (w / weightSum) * remaining)
+  const flooredExtras = exactExtras.map(e => Math.floor(e))
+  let leftover = remaining - flooredExtras.reduce((sum, e) => sum + e, 0)
+
+  const order = exactExtras
+    .map((val, idx) => ({ idx, rem: val - flooredExtras[idx] }))
+    .sort((a, b) => b.rem - a.rem)
+
+  for (let i = 0; i < leftover; i++) {
+    flooredExtras[order[i % order.length].idx] += 1
+  }
+
+  activeRoute.forEach((c, idx) => {
+    daysMap[c] = 1 + flooredExtras[idx]
+  })
+  return { route: activeRoute, daysMap }
+}
+
+// ─────────────────────────────────────────────
+// Helper: adapt a curated destination config to any custom day count
+// ─────────────────────────────────────────────
+function buildCustomRoute(destConfig, totalDays) {
+  let templateKey = '1month'
+  if (totalDays <= 3) templateKey = '3days'
+  else if (totalDays <= 7) templateKey = '1week'
+  else if (totalDays <= 16) templateKey = '2weeks'
+
+  const template = destConfig[templateKey] || destConfig['1week'] || ROUTE_CONFIGS['all']['1week']
+  return allocateWeightedDays(template.route, template.days, totalDays)
+}
+
+// ─────────────────────────────────────────────
 // Main itinerary generator
 // ─────────────────────────────────────────────
-export function generateItinerary({ duration, destination, destinations, interests, travelStyle, groupType }) {
+export function generateItinerary({ duration, customDays, customNights, destination, destinations, interests, travelStyle, groupType }) {
   const style = travelStyle || 'midrange'
   const dur = duration || '1week'
-  const totalDays = DURATION_DAYS[dur] || 7
+  const isCustom = dur === 'custom'
+  const totalDays = isCustom
+    ? Math.max(1, Math.min(60, Math.round(Number(customDays) || 1)))
+    : (DURATION_DAYS[dur] || 7)
+  const parsedNights = Number(customNights)
+  const totalNights = isCustom
+    ? Math.max(0, Math.min(60, Number.isFinite(parsedNights) ? Math.round(parsedNights) : Math.max(0, totalDays - 1)))
+    : totalDays
 
   // Normalize destinations list (up to 3)
   let destList = []
@@ -300,16 +355,28 @@ export function generateItinerary({ duration, destination, destinations, interes
 
   if (!specificCities || destList.includes('all')) {
     // Curated route for "Entire Japan"
-    const config = ROUTE_CONFIGS['all'][dur] || ROUTE_CONFIGS['all']['1week']
-    cityRoute = config.route
-    daysMap = { ...config.days }
+    if (isCustom) {
+      const custom = buildCustomRoute(ROUTE_CONFIGS['all'], totalDays)
+      cityRoute = custom.route
+      daysMap = custom.daysMap
+    } else {
+      const config = ROUTE_CONFIGS['all'][dur] || ROUTE_CONFIGS['all']['1week']
+      cityRoute = config.route
+      daysMap = { ...config.days }
+    }
   } else if (specificCities.length === 1) {
     // Single selected destination
     const destKey = destList[0]
     const destConfig = ROUTE_CONFIGS[destKey] || ROUTE_CONFIGS['all']
-    const config = destConfig[dur] || ROUTE_CONFIGS['all'][dur] || { route: [specificCities[0]], days: { [specificCities[0]]: totalDays } }
-    cityRoute = config.route
-    daysMap = { ...config.days }
+    if (isCustom) {
+      const custom = buildCustomRoute(destConfig, totalDays)
+      cityRoute = custom.route
+      daysMap = custom.daysMap
+    } else {
+      const config = destConfig[dur] || ROUTE_CONFIGS['all'][dur] || { route: [specificCities[0]], days: { [specificCities[0]]: totalDays } }
+      cityRoute = config.route
+      daysMap = { ...config.days }
+    }
   } else {
     // Multi-destination selection (2 or 3 places)
     cityRoute = specificCities
@@ -380,10 +447,15 @@ export function generateItinerary({ duration, destination, destinations, interes
       const isFirstDayInCity = d === 0
       const picked = pickActivities(cityId, interests, style, d, usedActivityIds)
       
-      const accommodationName = getAccommodation(cityId, style)
-      const accommodationCost = Math.round(
+      const nightlyRate = Math.round(
         (ACCOMMODATION_COST[style].min + ACCOMMODATION_COST[style].max) / 2
       )
+      // Assign 1 night per day up to totalNights; attach extra nights to final day if nights > days
+      const nightsForThisDay = dayNumber <= totalNights
+        ? (dayNumber === totalDays && totalNights > totalDays ? 1 + (totalNights - totalDays) : 1)
+        : 0
+      const accommodationName = nightsForThisDay > 0 ? getAccommodation(cityId, style) : null
+      const accommodationCost = nightlyRate * nightsForThisDay
       const foodCost = FOOD_COST_PER_DAY[style]
       const activitiesCost = picked.reduce((sum, a) => sum + (a.costJPY || 0), 0)
 
@@ -395,10 +467,12 @@ export function generateItinerary({ duration, destination, destinations, interes
         isFirstDayInCity,
         arrivalTransport: isFirstDayInCity ? arrivalTransport : null,
         activities: picked,
-        accommodation: {
+        accommodation: nightsForThisDay > 0 ? {
           name: accommodationName,
           costJPY: accommodationCost,
-        },
+          nightlyRateJPY: nightlyRate,
+          nights: nightsForThisDay,
+        } : null,
         costs: {
           accommodation: accommodationCost,
           food: foodCost,
@@ -436,11 +510,13 @@ export function generateItinerary({ duration, destination, destinations, interes
 
   return {
     duration: dur,
+    isCustomDuration: isCustom,
     destinations: destList,
     interests,
     travelStyle: style,
     groupType,
     totalDays: days.length,
+    totalNights,
     cities: cityObjects,
     days,
     costs: {

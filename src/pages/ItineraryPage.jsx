@@ -50,7 +50,10 @@ export default function ItineraryPage() {
 
   if (!itinerary) return null
 
-  const { days, cities, costs, routes, totalDays } = itinerary
+  const { days, cities, costs, routes, totalDays, totalNights, isCustomDuration } = itinerary
+  const durationHeading = isCustomDuration
+    ? `${totalDays} ${totalDays === 1 ? 'Day' : 'Days'}, ${totalNights} ${totalNights === 1 ? 'Night' : 'Nights'}`
+    : (DURATION_LABELS[tripData.duration] || 'Japan Trip')
 
   const handlePrint = () => window.print()
 
@@ -90,11 +93,14 @@ export default function ItineraryPage() {
                 <span className="text-pink-300 text-sm font-medium">Your Personalized Itinerary</span>
               </div>
               <h1 className="font-serif text-4xl md:text-5xl font-bold mb-4 leading-tight">
-                {DURATION_LABELS[tripData.duration] || 'Japan Trip'} Adventure
+                {durationHeading} Adventure
               </h1>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full text-sm">
-                  <Calendar size={13} /> {totalDays} Days
+                  <Calendar size={13} />{' '}
+                  {isCustomDuration
+                    ? `${totalDays} ${totalDays === 1 ? 'Day' : 'Days'} · ${totalNights} ${totalNights === 1 ? 'Night' : 'Nights'}`
+                    : `${totalDays} ${totalDays === 1 ? 'Day' : 'Days'}`}
                 </span>
                 <span className="flex items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-full text-sm">
                   <MapPin size={13} /> {cities.length} {cities.length === 1 ? 'Destination' : 'Destinations'}
@@ -328,7 +334,7 @@ export default function ItineraryPage() {
             <p className="text-gray-500 text-sm mb-6">
               Full transparency with itemized costs in Philippine Peso (₱) and Japanese Yen (¥).
             </p>
-            <CostBreakdown costs={costs} totalDays={totalDays} />
+            <CostBreakdown costs={costs} totalDays={totalDays} totalNights={isCustomDuration ? totalNights : undefined} />
           </div>
         )}
 
